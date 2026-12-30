@@ -1,0 +1,471 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Для Амалии</title>
+  <!-- Telegram Web App SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Elegant Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #2b000b 0%, #100004 42%, #050002 72%, #000000 100%);
+      font-family: 'Montserrat', sans-serif;
+      color: #fff;
+      touch-action: none;
+    }
+
+    /* Full-screen interactive canvas */
+    #heartCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      cursor: grab;
+    }
+
+    #heartCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* Subtle central ambient glow */
+    .ambient-glow {
+      position: fixed;
+      top: 46%;
+      left: 50%;
+      width: min(76vw, 440px);
+      height: min(76vw, 440px);
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(255, 22, 65, 0.24) 0%, rgba(255, 0, 50, 0.08) 45%, transparent 72%);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 0;
+      animation: breathe 2.4s ease-in-out infinite;
+    }
+
+    @keyframes breathe {
+      0%, 100% {
+        transform: translate(-50%, -50%) scale(0.92);
+        opacity: 0.72;
+      }
+      50% {
+        transform: translate(-50%, -50%) scale(1.08);
+        opacity: 1;
+      }
+    }
+
+    /* Name & Date Overlay */
+    .dedication {
+      position: fixed;
+      bottom: max(6vh, 34px);
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      z-index: 2;
+      pointer-events: none;
+      width: 92%;
+      max-width: 420px;
+      animation: fadeUp 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .name {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: clamp(2.2rem, 8.5vw, 3.4rem);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: #fff2f5;
+      text-shadow:
+        0 0 12px rgba(255, 30, 75, 0.9),
+        0 0 28px rgba(255, 0, 55, 0.75),
+        0 0 54px rgba(255, 0, 55, 0.45);
+      line-height: 1.08;
+    }
+
+    .divider {
+      width: 64px;
+      height: 1px;
+      margin: 10px auto 12px;
+      background: linear-gradient(90deg, transparent, rgba(255, 80, 115, 0.95), transparent);
+      box-shadow: 0 0 10px rgba(255, 30, 70, 0.8);
+    }
+
+    .date {
+      font-family: 'Montserrat', sans-serif;
+      font-size: clamp(0.85rem, 3.2vw, 1.02rem);
+      font-weight: 400;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: rgba(255, 205, 218, 0.92);
+      text-shadow:
+        0 0 10px rgba(255, 40, 80, 0.75),
+        0 0 22px rgba(255, 0, 55, 0.45);
+    }
+
+    .hint {
+      position: fixed;
+      top: max(18px, env(safe-area-inset-top, 18px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2;
+      pointer-events: none;
+      font-size: 0.72rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(255, 190, 205, 0.45);
+      transition: opacity 0.8s ease;
+      white-space: nowrap;
+    }
+
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translate(-50%, 16px);
+      }
+      to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-glow"></div>
+  <div class="hint" id="hintText">Поверни пальцем</div>
+  <canvas id="heartCanvas"></canvas>
+
+  <div class="dedication">
+    <div class="name">Амалия</div>
+    <div class="divider"></div>
+    <div class="date">2 марта 2026</div>
+  </div>
+
+  <script>
+    // --- Telegram Mini App Initialization ---
+    (function initTelegram() {
+      try {
+        if (window.Telegram && window.Telegram.WebApp) {
+          const tg = window.Telegram.WebApp;
+          tg.ready();
+          tg.expand();
+          if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#050002');
+          if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#000000');
+          if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+        }
+      } catch (e) {
+        console.warn('Telegram WebApp SDK not active:', e);
+      }
+    })();
+
+    // --- Canvas Setup ---
+    const canvas = document.getElementById('heartCanvas');
+    const ctx = canvas.getContext('2d');
+    const hintText = document.getElementById('hintText');
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let heartScale = 12;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Fit heart comfortably on mobile & desktop screens above dedication text
+      const minDim = Math.min(width, height * 0.84);
+      heartScale = minDim / 42;
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    // --- "I love you" Phrases in Many Languages ---
+    const phrases = [
+      'Я тебя люблю',
+      'I love you',
+      "Je t'aime",
+      'Te amo',
+      'Ich liebe dich',
+      'Ti amo',
+      '愛してる',
+      '사랑해',
+      '我爱你',
+      'Eu te amo',
+      'Kocham cię',
+      'Seni seviyorum',
+      "Σ' αγαπώ",
+      'أحبك',
+      'Ik hou van jou',
+      'Jag älskar dig',
+      'Minä rakastan sinua',
+      'Miluji tě',
+      'Szeretlek',
+      'Te iubesc',
+      'Я тебе кохаю',
+      'Мен сені жаксы көремін',
+      'Сені сүйемін',
+      'Ես քեզ սիրում եմ',
+      'მიყვარხარ',
+      'Anh yêu em',
+      'Mahal kita',
+      'Aku cinta kamu',
+      'ฉันรักคุณ',
+      'Volim te'
+    ];
+
+    // --- Parametric Heart Curve Formula ---
+    function heartPoint(t) {
+      const sinT = Math.sin(t);
+      const x = 16 * sinT * sinT * sinT;
+      const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+      return { x, y };
+    }
+
+    // --- Build 3D Heart Layers ---
+    const textPoints = [];
+    const layerCount = 5;
+    const pointsPerLayer = 22;
+
+    for (let layer = 0; layer < layerCount; layer++) {
+      // Depth layers from back to front for pseudo-3D volume
+      const layerNorm = (layer - (layerCount - 1) / 2) / ((layerCount - 1) / 2); // -1 to 1
+      const zOffset = layerNorm * 6.2;
+      const ringScale = 1 - Math.abs(layerNorm) * 0.28;
+
+      for (let i = 0; i < pointsPerLayer; i++) {
+        const t = (i / pointsPerLayer) * Math.PI * 2 + layer * 0.14;
+        const p = heartPoint(t);
+        const phrase = phrases[(layer * pointsPerLayer + i) % phrases.length];
+
+        textPoints.push({
+          baseX: p.x * ringScale,
+          baseY: p.y * ringScale,
+          baseZ: zOffset + Math.sin(t * 2) * 1.1,
+          text: phrase,
+          phase: Math.random() * Math.PI * 2,
+          sizeFactor: 0.78 + Math.random() * 0.34,
+          hueShift: (Math.random() - 0.5) * 14 // subtle red-rose variation
+        });
+      }
+    }
+
+    // Extra inner outline points for crisp heart silhouette
+    const outlinePoints = 32;
+    for (let i = 0; i < outlinePoints; i++) {
+      const t = (i / outlinePoints) * Math.PI * 2;
+      const p = heartPoint(t);
+      textPoints.push({
+        baseX: p.x * 0.62,
+        baseY: p.y * 0.62,
+        baseZ: Math.cos(t * 3) * 2.4,
+        text: phrases[i % phrases.length],
+        phase: Math.random() * Math.PI * 2,
+        sizeFactor: 0.64,
+        hueShift: -6
+      });
+    }
+
+    // --- Background Floating Sparks / Stars ---
+    const particles = [];
+    const particleCount = 90;
+    for (let i = 0; i < particleCount; i++) {
+      particles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: Math.random() * 1.9 + 0.5,
+        vy: -(Math.random() * 0.35 + 0.12),
+        vx: (Math.random() - 0.5) * 0.25,
+        alpha: Math.random() * 0.75 + 0.15,
+        twinkleSpeed: Math.random() * 0.03 + 0.01,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    // --- Smooth Touch / Mouse Rotation State ---
+    let rotY = 0;
+    let rotX = -0.06;
+    let targetVelY = 0.0045;
+    let isDragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    let userInteracted = false;
+
+    function startDrag(x, y) {
+      isDragging = true;
+      lastX = x;
+      lastY = y;
+      if (!userInteracted) {
+        userInteracted = true;
+        if (hintText) hintText.style.opacity = '0';
+      }
+    }
+
+    function moveDrag(x, y) {
+      if (!isDragging) return;
+      const dx = x - lastX;
+      const dy = y - lastY;
+      lastX = x;
+      lastY = y;
+
+      rotY += dx * 0.0085;
+      rotX = Math.max(-0.55, Math.min(0.55, rotX + dy * 0.006));
+      targetVelY = dx * 0.00055;
+    }
+
+    function endDrag() {
+      isDragging = false;
+    }
+
+    canvas.addEventListener('mousedown', (e) => startDrag(e.clientX, e.clientY));
+    window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+    window.addEventListener('mouseup', endDrag);
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        startDrag(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1) {
+        moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', endDrag);
+
+    // --- Main Animation Loop ---
+    let time = 0;
+
+    function render() {
+      time += 0.018;
+
+      // Clear frame with subtle dark fade
+      ctx.clearRect(0, 0, width, height);
+
+      // Update & draw glowing background particles
+      for (let i = 0; i < particles.length; i++) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+
+        if (pt.y < -10) {
+          pt.y = height + 10;
+          pt.x = Math.random() * width;
+        }
+        if (pt.x < -10) pt.x = width + 10;
+        if (pt.x > width + 10) pt.x = -10;
+
+        const twinkle = 0.55 + 0.45 * Math.sin(time * 2.5 + pt.phase);
+        const alpha = pt.alpha * twinkle;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 70, 110, ${alpha.toFixed(3)})`;
+        ctx.shadowColor = 'rgba(255, 25, 75, 0.9)';
+        ctx.shadowBlur = pt.r * 6;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Smooth inertia rotation
+      if (!isDragging) {
+        rotY += targetVelY;
+        // Gently ease back to calm auto-rotation speed
+        targetVelY += (0.0042 - targetVelY) * 0.025;
+        rotX += (-0.06 - rotX) * 0.015;
+      }
+
+      // Heartbeat pulse scale
+      const beat = 1 + 0.055 * Math.pow(Math.sin(time * 2.2), 2) + 0.02 * Math.sin(time * 4.4);
+      const centerX = width * 0.5;
+      const centerY = height * 0.45;
+      const perspective = 680;
+
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
+      const cosX = Math.cos(rotX);
+      const sinX = Math.sin(rotX);
+
+      // Transform and depth-sort all text phrases
+      const projected = textPoints.map((p) => {
+        const px = p.baseX * heartScale * beat;
+        const py = p.baseY * heartScale * beat;
+        const pz = p.baseZ * heartScale * 0.9 * beat;
+
+        // Rotate around Y axis
+        const x1 = px * cosY - pz * sinY;
+        const z1 = pz * cosY + px * sinY;
+
+        // Rotate around X axis
+        const y2 = py * cosX - z1 * sinX;
+        const z2 = z1 * cosX + py * sinX;
+
+        const scale = perspective / (perspective + z2);
+        return {
+          x: centerX + x1 * scale,
+          y: centerY + y2 * scale,
+          z: z2,
+          scale,
+          text: p.text,
+          sizeFactor: p.sizeFactor,
+          hueShift: p.hueShift,
+          phase: p.phase
+        };
+      });
+
+      // Draw far-to-near for realistic 3D depth
+      projected.sort((a, b) => b.z - a.z);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (let i = 0; i < projected.length; i++) {
+        const p = projected[i];
+        // Normalize depth: 0 (back) -> 1 (front)
+        const depthNorm = Math.max(0, Math.min(1, 1 - (p.z + 140) / 280));
+        const shimmer = 0.86 + 0.14 * Math.sin(time * 2.1 + p.phase);
+        const alpha = (0.18 + 0.82 * Math.pow(depthNorm, 1.35)) * shimmer;
+
+        const fontSize = Math.max(8, Math.round((heartScale * 0.92) * p.scale * p.sizeFactor));
+        ctx.font = `500 ${fontSize}px 'Montserrat', sans-serif`;
+
+        const lightness = Math.round(48 + depthNorm * 28);
+        const hue = 348 + p.hueShift;
+
+        ctx.save();
+        ctx.shadowColor = `rgba(255, 18, 62, ${(alpha * 0.95).toFixed(3)})`;
+        ctx.shadowBlur = 4 + depthNorm * 14;
+        ctx.fillStyle = `hsla(${hue}, 100%, ${lightness}%, ${alpha.toFixed(3)})`;
+        ctx.fillText(p.text, p.x, p.y);
+        ctx.restore();
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    render();
+  </script>
+</body>
+</html>
